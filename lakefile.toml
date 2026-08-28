@@ -1,0 +1,16 @@
+name = "proofs"
+version = "0.1.0"
+defaultTargets = ["proofs"]
+
+# add dependencies here
+[[require]]
+name = "mathlib"
+git = "https://github.com/leanprover-community/mathlib4"
+rev = "v4.34.0-rc2"
+
+[[lean_lib]]
+name = "Proofs"
+
+[[lean_exe]]
+name = "proofs"
+root = "Main"
