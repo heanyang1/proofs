@@ -470,14 +470,6 @@ def Adjunction.prod : L₁.prod L₂ ⊣ R₁.prod R₂ where
         ext
         · exact adj₁.counit.naturality f.1
         · exact adj₂.counit.naturality f.2 }
-  left_triangle_components d := by
-    ext
-    · exact adj₁.left_triangle_components d.1
-    · exact adj₂.left_triangle_components d.2
-  right_triangle_components c := by
-    ext
-    · exact adj₁.right_triangle_components c.1
-    · exact adj₂.right_triangle_components c.2
 
 end Proposition4
 
