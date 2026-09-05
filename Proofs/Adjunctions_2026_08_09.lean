@@ -499,10 +499,10 @@ Mathlib provides this adjunction as `CategoryTheory.Adjunction.whiskerRight`. -/
 def Adjunction.postcompose :
     (whiskeringRight I D C).obj L ⊣ (whiskeringRight I C D).obj R where
   unit :=
-    { app := fun X => (rightUnitor _).inv ≫ whiskerLeft X adj.unit ≫ (associator _ _ _).inv
+    { app := fun X => whiskerLeft X adj.unit
       naturality := by intros; ext; simp }
   counit :=
-    { app := fun F => (associator _ _ _).hom ≫ whiskerLeft F adj.counit ≫ (rightUnitor _).hom
+    { app := fun F => whiskerLeft F adj.counit
       naturality := by intros; ext; simp }
 
 /-- The functors of Proposition 5 act by postcomposition, as claimed above. -/
