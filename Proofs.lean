@@ -1,4 +1,4 @@
--- This module serves as the root of the `Proofs` library.
--- Import modules here that should be built as part of the library.
 import Proofs.Basic
 import Proofs.Adjunctions_2026_08_09
+import Proofs.SignAnalysis_2026_07_19
+import Proofs.Soundness_2026_09_06
