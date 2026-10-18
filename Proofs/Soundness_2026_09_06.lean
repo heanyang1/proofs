@@ -903,13 +903,13 @@ theorem transferFnSet_sound (s : Stmt V) (σ : V → Sign) (v : V) (c : ℤ)
       by_cases hv : v = var
       · simp only [transferFnSet, transferFn, update, hv, ite_true] at hc ⊢
         exact evalSet_sound expr σ hc
-      · simp only [transferFnSet, transferFn, update, if_neg hv] at hc ⊢
+      · simp only [transferFnSet, transferFn, update, hv] at hc ⊢
         exact hc
   | .input var =>
       by_cases hv : v = var
       · simp only [transferFnSet, transferFn, update, hv, ite_true, gamma] at hc ⊢
         exact hc
-      · simp only [transferFnSet, transferFn, update, if_neg hv] at hc ⊢
+      · simp only [transferFnSet, transferFn, update, hv] at hc ⊢
         exact hc
   | .if_goto cond label => exact hc
   | .put expr => exact hc

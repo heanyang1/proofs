@@ -1,9 +1,10 @@
 /-
 Formalization of the blog post
-  "Data Flow Analysis with Category Theory (Part 2)" (2026-08-09).
+  "Data Flow Analysis with Category Theory" (2026-08-09).
 -/
 
 import Mathlib.CategoryTheory.Adjunction.Whiskering
+import Mathlib.CategoryTheory.Functor.Hom
 import Mathlib.CategoryTheory.Products.Basic
 import Mathlib.CategoryTheory.Limits.Shapes.Products
 import Mathlib.CategoryTheory.Limits.Shapes.IsTerminal
@@ -11,12 +12,15 @@ import Mathlib.CategoryTheory.Limits.Preorder
 import Mathlib.CategoryTheory.Category.GaloisConnection
 import Mathlib.CategoryTheory.PUnit
 import Mathlib.CategoryTheory.Limits.Preserves.Basic
+import Mathlib.CategoryTheory.SingleObj
+import Mathlib.Data.ZMod.Basic
+import Mathlib.Algebra.Group.TypeTags.Basic
 
 /-!
 # Adjunctions for data flow analysis
 
 This file formalizes, in the order in which they appear in the blog post, the provable
-claims of "Data Flow Analysis with Category Theory (Part 2)".
+claims of "Data Flow Analysis with Category Theory".
 
 ## Basic concepts
 
@@ -31,41 +35,78 @@ claims of "Data Flow Analysis with Category Theory (Part 2)".
 * In a complete lattice, `⊤` is terminal, `⊥` is initial, `⨅` is the categorical product
   and `⨆` is the categorical coproduct.
 
+## Bifunctors
+
+* The square built from `F(f, id)` and `F(id, g)` commutes (`bifunctor_commute`);
+  this is the post's `bifunctor-commute`.
+* **Proposition** (`bifunctor-construct`): functors `F_Y : C₁ ⥤ D` (one for each `Y`) and
+  `F_X : C₂ ⥤ D` (one for each `X`) whose object functions agree and which satisfy the
+  square condition `F_{Y₂} f ∘ F_{X₁} g = F_{X₂} g ∘ F_{Y₁} f` assemble into a bifunctor
+  `C₁ × C₂ ⥤ D` (`mkBifunctor`); its partial applications `F(*, Y)` and `F(X, *)` act as
+  `F_Y` and `F_X` (`mkBifunctor_map_compLeft`, `mkBifunctor_map_compRight`).
+* **Proposition** (`bifunctor-natural`): a family of morphisms `α_{X,Y}` is a natural
+  transformation of bifunctors iff it is natural in each variable separately
+  (`bifunctor_naturality_iff`).
+* The hom bifunctor `𝒞ᵒᵖ × 𝒞 ⥤ Type` of the post is `Functor.hom`.
+
 ## Adjunctions
 
-* **Proposition 1** (`Adjunction.isTerminal_obj`): a right adjoint preserves terminal
+* **Lemma 1** (`Adjunction.existsUnique_counit`, `Adjunction.existsUnique_unit`,
+  `Adjunction.mkOfUniqueCounit`, `Adjunction.mkOfUniqueUnit`, `Adjunction.lemma1`):
+  `L ⊣ R` iff there are a counit `ε` and a unit `η` with the unique factorization
+  properties of the post's Lemma 1; in fact each claim separately is already equivalent
+  to `L ⊣ R`.
+* `lemma1_claims_not_triangle`: the two claims of Lemma 1 do *not* imply the triangle
+  identities for the given `η` and `ε`, so a pair `(η, ε)` satisfying the claims cannot
+  in general be kept as the unit and counit of the adjunction; the post's "if" direction
+  instead constructs the transposition `φ_{c,d}(f) = R f ∘ η_d` and derives bijectivity
+  from claim 2, which is `Adjunction.mkOfUniqueUnit` below (dually,
+  `Adjunction.mkOfUniqueCounit` uses claim 1).
+* **Proposition 4** (`Adjunction.isTerminal_obj`): a right adjoint preserves terminal
   objects.
-* **Proposition 2** (`Adjunction.isLimit_mapFan`): a right adjoint preserves products; the
+* **Proposition 5** (`Adjunction.isLimit_mapFan`): a right adjoint preserves products; the
   existence part of the statement is `Adjunction.hasProduct_map`, and
   `Adjunction.isLimit_mapFan_pi` identifies the product as `G.obj (∏ᶜ f)`.
 * The dual statements ("similarly, left adjoints preserve initial objects and coproducts"):
   `Adjunction.isInitial_obj`, `Adjunction.isColimit_mapCofan`, `Adjunction.hasCoproduct_map`,
   `Adjunction.isColimit_mapCofan_sigma`.
-* Corollaries (not in the post), instantiating Propositions 1 and 2 in complete lattices:
+* Corollaries (not in the post), instantiating Propositions 4 and 5 in complete lattices:
   right adjoints preserve `⨅` and `⊤` (`inf_eq_of_gc`, `top_eq_of_gc`), and left adjoints
   preserve `⨆` and `⊥` (`sup_eq_of_gc`, `bot_eq_of_gc`).
-* **Proposition 3** (`galoisConnection_leftAdjointOfPreservesInf`): a monotone map between
+* **Proposition 6** (`galoisConnection_leftAdjointOfPreservesInf`): a monotone map between
   complete lattices preserving all infima has a left adjoint, namely
   `L d = ⨅ {c | d ≤ R c}` (`leftAdjointOfPreservesInf`).
-* The remark that "Proposition 3 doesn't hold in general": the counterexample
+* The remark that "Proposition 6 doesn't hold in general": the counterexample
   `prop3_fails_for_categories`, a functor preserving all limits (in particular all products)
   with no left adjoint.
-* **Proposition 4** (`Adjunction.prod`): if `L₁ ⊣ R₁` and `L₂ ⊣ R₂` are adjunction pairs,
+* **Proposition 7** (`Adjunction.prod`): if `L₁ ⊣ R₁` and `L₂ ⊣ R₂` are adjunction pairs,
   then the product functors `L₁.prod L₂ : D₁ × D₂ ⥤ C₁ × C₂` and
   `R₁.prod R₂ : C₁ × C₂ ⥤ D₁ × D₂` form an adjunction pair.
-* **Proposition 5** (`Adjunction.postcompose`): if `L ⊣ R` is an adjunction pair, then for
+* **Proposition 8** (`Adjunction.postcompose`): if `L ⊣ R` is an adjunction pair, then for
   every category `I`, postcomposition with `L` and postcomposition with `R` form an
   adjunction pair between the functor categories `I ⥤ D` and `I ⥤ C`.
 
-Mathlib already contains Proposition 5 as `CategoryTheory.Adjunction.whiskerRight`; it is
+Mathlib already contains Proposition 8 as `CategoryTheory.Adjunction.whiskerRight`; it is
 reproved here (with the same construction) for completeness, and it has more general
-versions of Propositions 1 and 2 (`Adjunction.rightAdjoint_preservesLimits`,
+versions of Propositions 4 and 5 (`Adjunction.rightAdjoint_preservesLimits`,
 `Adjunction.leftAdjoint_preservesColimits`).
 
-## Appendix: Lemma 2
+## Appendix: the equivalence proof, Corollary 1
 
-Lemma 2 (the triangle identities) is definitional in Mathlib's `Adjunction`; it is quoted
-at the end of this file, as in the post's appendix.
+The equivalence of the two definitions of adjunctions is `Adjunction.lemma1` above:
+Mathlib's `Adjunction.homEquiv` is the isomorphism `φ_{c,d}` of the post (defined from the
+unit and counit, and natural in both arguments). The (η, ε ⇒ φ) direction of the post's
+appendix constructs `φ_{c,d}(f) = R f ∘ η_d` and derives bijectivity from the uniqueness
+in claim 2, exactly as in `Adjunction.mkOfUniqueUnit`; the (φ ⇒ η, ε) direction sends the
+identity morphisms through `φ` to obtain the unit and the counit. What the appendix's
+argument does not give — and what `lemma1_claims_not_triangle` shows cannot be given —
+is that an arbitrary pair `(η, ε)` satisfying the two claims satisfies the triangle
+identities.
+
+What survives is Corollary 1, which is definitional in Mathlib: `homEquiv` is *defined*
+by `φ_{c,d} (f) = η_d ≫ R f` and `φ⁻¹_{c,d} (g) = L g ≫ ε_c`, and the triangle identities
+are (components of) the `left_triangle_components` and `right_triangle_components` fields
+of `Adjunction`; they are quoted at the end of this file, as in the post's appendix.
 -/
 
 namespace CategoryTheory
@@ -137,7 +178,415 @@ example (f : ι → L) :
 
 end Dictionary
 
-/-! ## Adjunctions -/
+/-! ## Bifunctors
+
+A *bifunctor* is a functor `F : C₁ × C₂ ⥤ D` out of a product category. For an object
+`Y : C₂`, the post writes `F(*, Y)` for the functor `sectL C₁ Y ⋙ F : C₁ ⥤ D`, and
+`F(X, *)` for the functor `sectR X C₂ ⋙ F : C₂ ⥤ D`. -/
+
+section Bifunctors
+
+open CategoryTheory.Prod
+
+variable {C₁ : Type u₁} [Category.{v₁} C₁] {C₂ : Type u₂} [Category.{v₂} C₂]
+  {D : Type u₃} [Category.{v₃} D]
+
+/-- **Proposition** (`bifunctor-commute` in the post): for a bifunctor `F : C₁ × C₂ ⥤ D`
+and morphisms `f : X₁ ⟶ X₂`, `g : Y₁ ⟶ Y₂`, the square with horizontal maps `F(f, id)`
+and vertical maps `F(id, g)` commutes. Both paths are `F.map (f, g)`, since
+`(f, g) = (f, 𝟙) ≫ (𝟙, g) = (𝟙, g) ≫ (f, 𝟙)`. -/
+theorem bifunctor_commute (F : C₁ × C₂ ⥤ D) {X₁ X₂ : C₁} {Y₁ Y₂ : C₂}
+    (f : X₁ ⟶ X₂) (g : Y₁ ⟶ Y₂) :
+    F.map (𝟙 X₁ ×ₘ g) ≫ F.map (f ×ₘ 𝟙 Y₂) = F.map (f ×ₘ 𝟙 Y₁) ≫ F.map (𝟙 X₂ ×ₘ g) :=
+  by simp [← F.map_comp]
+
+variable {FY : C₂ → (C₁ ⥤ D)} {FX : C₁ → (C₂ ⥤ D)}
+
+/-- The action on morphisms of the bifunctor constructed by `mkBifunctor`: a morphism
+`(f, g) : (X₁, Y₁) ⟶ (X₂, Y₂)` is mapped to `F_{Y₂}(f) ∘ F_{X₁}(g)` (the post's
+definition of `F(f, g)`), transported along the object identifications. -/
+def mkBifunctorMap (hobj : ∀ (X : C₁) (Y : C₂), (FY Y).obj X = (FX X).obj Y)
+    {p q : C₁ × C₂} (m : p ⟶ q) : (FY p.2).obj p.1 ⟶ (FY q.2).obj q.1 :=
+  eqToHom (hobj p.1 p.2) ≫ (FX p.1).map m.2 ≫ eqToHom (hobj p.1 q.2).symm ≫ (FY q.2).map m.1
+
+/-- **Proposition** (`bifunctor-construct` in the post): given a functor `F_Y : C₁ ⥤ D`
+for every `Y : C₂` and a functor `F_X : C₂ ⥤ D` for every `X : C₁` (the post's `F(*, Y)`
+and `F(X, *)`) such that
+
+1. `F_Y X = F_X Y` for every `X` and `Y`, and
+2. for all `f : X₁ ⟶ X₂` and `g : Y₁ ⟶ Y₂`, the two routes
+   `F_{Y₂}(f) ∘ F_{X₁}(g)` and `F_{X₂}(g) ∘ F_{Y₁}(f)` (transported along the object
+   identifications of 1) agree,
+
+there is a bifunctor `F : C₁ × C₂ ⥤ D` with `F.obj (X, Y) = F_Y X` and
+`F(f, g) = F_{Y₂}(f) ∘ F_{X₁}(g)`; its partial applications `F(*, Y)` and `F(X, *)` act
+as the given functors (`mkBifunctor_map_compLeft`, `mkBifunctor_map_compRight`). -/
+def mkBifunctor
+    (hobj : ∀ (X : C₁) (Y : C₂), (FY Y).obj X = (FX X).obj Y)
+    (hhex : ∀ {X₁ X₂ : C₁} {Y₁ Y₂ : C₂} (f : X₁ ⟶ X₂) (g : Y₁ ⟶ Y₂),
+      eqToHom (hobj X₁ Y₁) ≫ (FX X₁).map g ≫ eqToHom (hobj X₁ Y₂).symm ≫ (FY Y₂).map f =
+        (FY Y₁).map f ≫ eqToHom (hobj X₂ Y₁) ≫ (FX X₂).map g ≫ eqToHom (hobj X₂ Y₂).symm) :
+    C₁ × C₂ ⥤ D where
+  obj p := (FY p.2).obj p.1
+  map := mkBifunctorMap hobj
+  map_id := by
+    intro p
+    simp [mkBifunctorMap]
+  map_comp := by
+    intro X Y Z m n
+    have key := hhex m.1 n.2
+    have keyTail : ∀ {W : D} (t : (FY Z.2).obj Y.1 ⟶ W),
+        eqToHom (hobj X.1 Y.2) ≫ (FX X.1).map n.2 ≫ eqToHom (hobj X.1 Z.2).symm ≫
+            (FY Z.2).map m.1 ≫ t =
+          (FY Y.2).map m.1 ≫ eqToHom (hobj Y.1 Y.2) ≫ (FX Y.1).map n.2 ≫
+            eqToHom (hobj Y.1 Z.2).symm ≫ t := by
+      intro W t
+      have h := congrArg (· ≫ t) key
+      simp only [Category.assoc] at h ⊢
+      exact h
+    show mkBifunctorMap hobj (m ≫ n) = mkBifunctorMap hobj m ≫ mkBifunctorMap hobj n
+    simp only [mkBifunctorMap, prod_comp]
+    rw [Functor.map_comp (FX X.1), Functor.map_comp (FY Z.2)]
+    simp only [Category.assoc]
+    rw [← keyTail ((FY Z.2).map n.1)]
+    simp
+
+/-- The constructed bifunctor's partial application `F(*, Y)` acts as `F_Y`. -/
+theorem mkBifunctor_map_compLeft
+    (hobj : ∀ (X : C₁) (Y : C₂), (FY Y).obj X = (FX X).obj Y)
+    (hhex : ∀ {X₁ X₂ : C₁} {Y₁ Y₂ : C₂} (f : X₁ ⟶ X₂) (g : Y₁ ⟶ Y₂),
+      eqToHom (hobj X₁ Y₁) ≫ (FX X₁).map g ≫ eqToHom (hobj X₁ Y₂).symm ≫ (FY Y₂).map f =
+        (FY Y₁).map f ≫ eqToHom (hobj X₂ Y₁) ≫ (FX X₂).map g ≫ eqToHom (hobj X₂ Y₂).symm)
+    {X₁ X₂ : C₁} (f : X₁ ⟶ X₂) (Y : C₂) :
+    (sectL C₁ Y ⋙ mkBifunctor hobj hhex).map f = (FY Y).map f := by
+  simp [mkBifunctor, mkBifunctorMap, sectL]
+
+/-- The constructed bifunctor's partial application `F(X, *)` acts as `F_X`. -/
+theorem mkBifunctor_map_compRight
+    (hobj : ∀ (X : C₁) (Y : C₂), (FY Y).obj X = (FX X).obj Y)
+    (hhex : ∀ {X₁ X₂ : C₁} {Y₁ Y₂ : C₂} (f : X₁ ⟶ X₂) (g : Y₁ ⟶ Y₂),
+      eqToHom (hobj X₁ Y₁) ≫ (FX X₁).map g ≫ eqToHom (hobj X₁ Y₂).symm ≫ (FY Y₂).map f =
+        (FY Y₁).map f ≫ eqToHom (hobj X₂ Y₁) ≫ (FX X₂).map g ≫ eqToHom (hobj X₂ Y₂).symm)
+    (X : C₁) {Y₁ Y₂ : C₂} (g : Y₁ ⟶ Y₂) :
+    (sectR X C₂ ⋙ mkBifunctor hobj hhex).map g =
+      eqToHom (hobj X Y₁) ≫ (FX X).map g ≫ eqToHom (hobj X Y₂).symm := by
+  simp [mkBifunctor, mkBifunctorMap, sectR]
+
+/-- **Proposition** (`bifunctor-natural` in the post): a family of morphisms
+`α_{X,Y} : F(X, Y) ⟶ G(X, Y)` is a natural transformation `F ⟶ G` between bifunctors iff
+it is natural in each variable separately, i.e. iff `α_X` is a natural transformation
+between `F(X, *)` and `G(X, *)` for every `X`, and `α_Y` is one between `F(*, Y)` and
+`G(*, Y)` for every `Y`. -/
+theorem bifunctor_naturality_iff {F G : C₁ × C₂ ⥤ D}
+    (α : ∀ (X : C₁) (Y : C₂), F.obj (X, Y) ⟶ G.obj (X, Y)) :
+    (∀ {p q : C₁ × C₂} (m : p ⟶ q), F.map m ≫ α q.1 q.2 = α p.1 p.2 ≫ G.map m) ↔
+      (∀ (X : C₁) {Y₁ Y₂ : C₂} (g : Y₁ ⟶ Y₂),
+          F.map (𝟙 X ×ₘ g) ≫ α X Y₂ = α X Y₁ ≫ G.map (𝟙 X ×ₘ g)) ∧
+        (∀ (Y : C₂) {X₁ X₂ : C₁} (f : X₁ ⟶ X₂),
+          F.map (f ×ₘ 𝟙 Y) ≫ α X₂ Y = α X₁ Y ≫ G.map (f ×ₘ 𝟙 Y)) := by
+  constructor
+  · intro h
+    refine ⟨?_, ?_⟩
+    · intro X Y₁ Y₂ g
+      exact h (𝟙 X ×ₘ g)
+    · intro Y X₁ X₂ f
+      exact h (f ×ₘ 𝟙 Y)
+  · rintro ⟨hX, hY⟩ p q m
+    calc F.map m ≫ α q.1 q.2
+        = (F.map (m.1 ×ₘ 𝟙 p.2) ≫ F.map (𝟙 q.1 ×ₘ m.2)) ≫ α q.1 q.2 := by
+          rw [← F.map_comp]; simp
+      _ = F.map (m.1 ×ₘ 𝟙 p.2) ≫ (F.map (𝟙 q.1 ×ₘ m.2) ≫ α q.1 q.2) := Category.assoc _ _ _
+      _ = F.map (m.1 ×ₘ 𝟙 p.2) ≫ (α q.1 p.2 ≫ G.map (𝟙 q.1 ×ₘ m.2)) := by rw [hX q.1 m.2]
+      _ = (F.map (m.1 ×ₘ 𝟙 p.2) ≫ α q.1 p.2) ≫ G.map (𝟙 q.1 ×ₘ m.2) := (Category.assoc _ _ _).symm
+      _ = (α p.1 p.2 ≫ G.map (m.1 ×ₘ 𝟙 p.2)) ≫ G.map (𝟙 q.1 ×ₘ m.2) := by rw [hY p.2 m.1]
+      _ = α p.1 p.2 ≫ (G.map (m.1 ×ₘ 𝟙 p.2) ≫ G.map (𝟙 q.1 ×ₘ m.2)) := Category.assoc _ _ _
+      _ = α p.1 p.2 ≫ G.map m := by rw [← G.map_comp]; simp
+
+/-- The hom bifunctor `𝒞(*, *) : 𝒞ᵒᵖ × 𝒞 ⥤ Type` of the post (denoted `hom` there) is
+Mathlib's `Functor.hom`: it maps `(X, Y)` to the hom-set `X.unop ⟶ Y`, and a pair of
+morphisms `f : X₁ ⟶ X₂` in `𝒞ᵒᵖ` and `g : Y₁ ⟶ Y₂` acts on `h : X₁.unop ⟶ Y₁` by
+`g ∘ h ∘ f.unop` (the post's `g ∘ h ∘ fᵒᵖ`). -/
+example (C : Type u₁) [Category.{v₁} C] {X₁ X₂ : Cᵒᵖ} {Y₁ Y₂ : C}
+    (f : X₁ ⟶ X₂) (g : Y₁ ⟶ Y₂) (h : X₁.unop ⟶ Y₁) :
+    (Functor.hom C).map (f ×ₘ g) h = f.unop ≫ h ≫ g := rfl
+
+end Bifunctors
+
+/-! ## Adjunctions
+
+### Lemma 1: the unit-counit characterization of adjunctions
+
+The post defines an adjunction `L ⊣ R` by isomorphisms `φ_{c,d} : 𝒞 (L d, c) ≅ 𝒟 (d, R c)`
+that are natural in both `c` and `d` (the two squares
+`(eq:adjunction-naturality)` of the post); in Mathlib this is
+`Adjunction.homEquiv`, with naturality `Adjunction.homEquiv_naturality_left` / `_right`.
+Lemma 1 is the equivalent definition via a unit and a counit with *unique factorization
+properties*:
+
+1. there is a counit `ε : R ⋙ L ⟶ 𝟭 C` such that every `f : L d ⟶ c` has the form
+   `f = ε_c ∘ L g` for a *unique* `g : d ⟶ R c`;
+2. there is a unit `η : 𝟭 D ⟶ L ⋙ R` such that every `g : d ⟶ R c` has the form
+   `g = η_d ∘ R f` for a *unique* `f : L d ⟶ c`.
+
+The "only if" direction is `Adjunction.existsUnique_counit` and
+`Adjunction.existsUnique_unit`, and `Adjunction.lemma1` states the equivalence as in the
+post. For the "if" direction it in fact suffices to assume *one* of the two claims:
+`Adjunction.mkOfUniqueCounit` constructs the adjunction from claim 1 alone, sending `f`
+to the unique `g` and proving naturality from the uniqueness (the counit of the resulting
+adjunction is the given `ε`), and dually `Adjunction.mkOfUniqueUnit` uses claim 2 alone
+(keeping the given `η` as the unit).
+
+The post's proof of the "if" direction constructs the transposition map
+`φ_{c,d}(f) = η_d ∘ R f` and observes that claim 2 says exactly that `φ_{c,d}` is a
+bijection, then proves its naturality from that of `η`. This is `Adjunction.mkOfUniqueUnit`
+below; note that only claim 2 is used. Dually, `Adjunction.mkOfUniqueCounit` constructs
+the adjunction from claim 1 alone, keeping the given `ε` as the counit. What the two
+claims do *not* provide is a pair `(η, ε)` satisfying the triangle identities: keeping
+both as the unit and counit of the constructed adjunction is not possible in general;
+see `lemma1_claims_not_triangle` below. -/
+
+section Lemma1
+
+variable {C : Type u₁} [Category.{v₁} C] {D : Type u₂} [Category.{v₂} D]
+  {L : D ⥤ C} {R : C ⥤ D}
+
+namespace Adjunction
+
+/-- **Lemma 1**, claim 1, "only if" direction: every morphism `f : L d ⟶ c` factors as
+`f = ε_c ∘ L g` (`f = L.map g ≫ adj.counit.app c` in Lean's composition order) for a
+unique `g : d ⟶ R c`, namely `adj.homEquiv d c f`. -/
+theorem existsUnique_counit (adj : L ⊣ R) {d : D} {c : C} (f : L.obj d ⟶ c) :
+    ∃! g : d ⟶ R.obj c, f = L.map g ≫ adj.counit.app c := by
+  refine ⟨adj.homEquiv d c f, ?_, fun g hg => ?_⟩
+  · exact ((Adjunction.homEquiv_counit adj d c ((adj.homEquiv d c) f)).trans
+      ((adj.homEquiv d c).symm_apply_apply f)).symm
+  · have hg' : f = L.map g ≫ adj.counit.app c := hg
+    refine (adj.homEquiv d c).symm.injective ?_
+    exact (Adjunction.homEquiv_counit adj d c g).trans
+      (hg'.symm.trans ((adj.homEquiv d c).symm_apply_apply f).symm)
+
+/-- **Lemma 1**, claim 2, "only if" direction: every morphism `g : d ⟶ R c` factors as
+`g = η_d ∘ R f` (`g = adj.unit.app d ≫ R.map f`) for a unique `f : L d ⟶ c`, namely
+`(adj.homEquiv d c).symm g`. -/
+theorem existsUnique_unit (adj : L ⊣ R) {d : D} {c : C} (g : d ⟶ R.obj c) :
+    ∃! f : L.obj d ⟶ c, g = adj.unit.app d ≫ R.map f := by
+  refine ⟨(adj.homEquiv d c).symm g, ?_, fun f hf => ?_⟩
+  · exact ((Adjunction.homEquiv_unit adj d c ((adj.homEquiv d c).symm g)).trans
+      ((adj.homEquiv d c).apply_symm_apply g)).symm
+  · have hf' : g = adj.unit.app d ≫ R.map f := hf
+    refine (adj.homEquiv d c).injective ?_
+    exact (Adjunction.homEquiv_unit adj d c f).trans
+      (hf'.symm.trans ((adj.homEquiv d c).apply_symm_apply g).symm)
+
+/-- **Lemma 1**, "if" direction, from claim 1: a natural transformation `ε : R ⋙ L ⟶ 𝟭 C`
+such that every `f : L d ⟶ c` is `ε_c ∘ L g` for a unique `g : d ⟶ R c` makes `L` a left
+adjoint of `R`.
+
+The isomorphism `φ` sends `f` to the unique `g`; its naturality in `c` (resp. `d`)
+follows from the uniqueness of `g` together with the naturality of `ε`, as in the proof
+of Lemma 1. Note that only claim 1 is used, even though Lemma 1 assumes both claims;
+the counit of the resulting adjunction is the given `ε`
+(`Adjunction.mkOfUniqueCounit_counit_app`), while the unit is `homEquiv d (L d) 𝟙`, which
+need not be related to the `η` of claim 2 (see `lemma1_claims_not_triangle` below). -/
+noncomputable def mkOfUniqueCounit (ε : R ⋙ L ⟶ 𝟭 C)
+    (hε : ∀ (d : D) (c : C) (f : L.obj d ⟶ c),
+      ∃! g : d ⟶ R.obj c, f = L.map g ≫ ε.app c) : L ⊣ R := by
+  choose φ hφ hφuni using hε
+  refine mkOfHomEquiv
+    { homEquiv := fun d c =>
+        ⟨φ d c, fun g => L.map g ≫ ε.app c, fun f => (hφ d c f).symm,
+          fun g => (hφuni d c _ g rfl).symm⟩
+      homEquiv_naturality_left_symm := by
+        intro d' d c k g
+        show L.map (k ≫ g) ≫ ε.app c = L.map k ≫ L.map g ≫ ε.app c
+        rw [Functor.map_comp, Category.assoc]
+      homEquiv_naturality_right := by
+        intro d c c' f k
+        refine (hφuni d c' (f ≫ k) (φ d c f ≫ R.map k) ?_).symm
+        have hnat := ε.naturality k
+        simp only [Functor.comp_map, Functor.id_map] at hnat
+        calc f ≫ k = (L.map (φ d c f) ≫ ε.app c) ≫ k := by conv_lhs => rw [hφ d c f]
+          _ = L.map (φ d c f) ≫ (ε.app c ≫ k) := Category.assoc _ _ _
+          _ = L.map (φ d c f) ≫ (L.map (R.map k) ≫ ε.app c') := by rw [hnat]
+          _ = (L.map (φ d c f) ≫ L.map (R.map k)) ≫ ε.app c' := (Category.assoc _ _ _).symm
+          _ = L.map (φ d c f ≫ R.map k) ≫ ε.app c' := by rw [L.map_comp] }
+
+@[simp]
+theorem mkOfUniqueCounit_counit_app (ε : R ⋙ L ⟶ 𝟭 C)
+    (hε : ∀ (d : D) (c : C) (f : L.obj d ⟶ c),
+      ∃! g : d ⟶ R.obj c, f = L.map g ≫ ε.app c) (c : C) :
+    (mkOfUniqueCounit ε hε).counit.app c = ε.app c := by
+  simp [mkOfUniqueCounit]
+
+/-- **Lemma 1**, "if" direction, from claim 2: a natural transformation
+`η : 𝟭 D ⟶ L ⋙ R` such that every `g : d ⟶ R c` is `η_d ∘ R f` for a unique
+`f : L d ⟶ c` makes `L` a left adjoint of `R`. (Dually to `Adjunction.mkOfUniqueCounit`,
+the unit of the resulting adjunction is the given `η`, and only claim 2 is used.) -/
+noncomputable def mkOfUniqueUnit (η : 𝟭 D ⟶ L ⋙ R)
+    (hη : ∀ (d : D) (c : C) (g : d ⟶ R.obj c),
+      ∃! f : L.obj d ⟶ c, g = η.app d ≫ R.map f) : L ⊣ R := by
+  choose ψ hψ hψuni using hη
+  refine mkOfHomEquiv
+    { homEquiv := fun d c =>
+        ⟨fun f => η.app d ≫ R.map f, ψ d c, fun f => (hψuni d c _ f rfl).symm,
+          fun g => (hψ d c g).symm⟩
+      homEquiv_naturality_left_symm := by
+        intro d' d c k g
+        refine (hψuni d' c (k ≫ g) (L.map k ≫ ψ d c g) ?_).symm
+        have hnat := η.naturality k
+        simp only [Functor.id_map, Functor.comp_map] at hnat
+        calc k ≫ g = k ≫ (η.app d ≫ R.map (ψ d c g)) := by conv_lhs => rw [hψ d c g]
+          _ = (k ≫ η.app d) ≫ R.map (ψ d c g) := (Category.assoc _ _ _).symm
+          _ = (η.app d' ≫ R.map (L.map k)) ≫ R.map (ψ d c g) := by rw [hnat]
+          _ = η.app d' ≫ (R.map (L.map k) ≫ R.map (ψ d c g)) := Category.assoc _ _ _
+          _ = η.app d' ≫ R.map (L.map k ≫ ψ d c g) := by rw [← R.map_comp]
+      homEquiv_naturality_right := by
+        intro d c c' f k
+        show η.app d ≫ R.map (f ≫ k) = (η.app d ≫ R.map f) ≫ R.map k
+        rw [R.map_comp, Category.assoc] }
+
+@[simp]
+theorem mkOfUniqueUnit_unit_app (η : 𝟭 D ⟶ L ⋙ R)
+    (hη : ∀ (d : D) (c : C) (g : d ⟶ R.obj c),
+      ∃! f : L.obj d ⟶ c, g = η.app d ≫ R.map f) (d : D) :
+    (mkOfUniqueUnit η hη).unit.app d = η.app d := by
+  simp [mkOfUniqueUnit]
+
+/-- **Lemma 1**: `L ⊣ R` iff there exist a counit `ε` with the unique factorization
+property of claim 1 and a unit `η` with that of claim 2. (In fact each claim separately is
+already equivalent to `L ⊣ R`, see `Adjunction.mkOfUniqueCounit` and
+`Adjunction.mkOfUniqueUnit`.) -/
+theorem lemma1 :
+    Nonempty (L ⊣ R) ↔
+      (∃ ε : R ⋙ L ⟶ 𝟭 C, ∀ (d : D) (c : C) (f : L.obj d ⟶ c),
+        ∃! g : d ⟶ R.obj c, f = L.map g ≫ ε.app c) ∧
+      (∃ η : 𝟭 D ⟶ L ⋙ R, ∀ (d : D) (c : C) (g : d ⟶ R.obj c),
+        ∃! f : L.obj d ⟶ c, g = η.app d ≫ R.map f) := by
+  constructor
+  · rintro ⟨adj⟩
+    exact ⟨⟨adj.counit, fun _ _ f => adj.existsUnique_counit f⟩,
+      ⟨adj.unit, fun _ _ g => adj.existsUnique_unit g⟩⟩
+  · rintro ⟨-, ⟨η, hη⟩⟩
+    exact ⟨mkOfUniqueUnit η hη⟩
+
+end Adjunction
+
+end Lemma1
+
+/-! ### The claims of Lemma 1 do not determine the unit and counit
+
+The two claims of Lemma 1 involve a natural transformation `η` (the putative unit) and
+one `ε` (the putative counit), but an adjunction `L ⊣ R` constructed from them keeps only
+one of the two: `Adjunction.mkOfUniqueUnit` uses claim 2 (keeping `η` as the unit), and
+`Adjunction.mkOfUniqueCounit` uses claim 1 (keeping `ε` as the counit). Keeping both is
+not possible in general, because a pair `(η, ε)` satisfying the two claims need not
+satisfy the triangle identities, as the following counterexample shows.
+
+The counterexample is the one-object category `cexA = SingleObj (Multiplicative (ZMod 4))`
+whose endomorphisms form the abelian group `ℤ/4`, with `cexL = cexR = 𝟭` and
+`cexUnit = cexCounit` the central element `1 ∈ ℤ/4`. Both claims hold (multiplication by
+`1` is a bijection on `ℤ/4`), but `ε_{L d} ∘ L (η_d)` is `2 ≠ 0 = 𝟙`.
+
+Consequently the "if" direction of Lemma 1 cannot be proved by keeping the given `η`
+and `ε` as the unit and counit of the adjunction; `Adjunction.mkOfUniqueCounit` and
+`Adjunction.mkOfUniqueUnit` construct the adjunction from a single claim instead, and in
+`Adjunction.mkOfUniqueUnit` (the route taken by the post's appendix) it is the given `η`
+that becomes the unit, while the counit is the transpose `(adj.homEquiv d c).symm g`,
+which need not be the given `ε`. -/
+
+section Lemma1Counterexample
+
+/-- The abelian group `ℤ/4`, as a `Type`. -/
+private abbrev cexM₄ : Type := Multiplicative (ZMod 4)
+
+/-- The one-object category with `ℤ/4` as monoid of endomorphisms. -/
+private abbrev cexA : Type := SingleObj cexM₄
+
+/-- The central element `1 ∈ ℤ/4`, used both as the putative unit and as the putative
+counit. -/
+private abbrev cexg : cexM₄ := Multiplicative.ofAdd (1 : ZMod 4)
+
+/-- The putative left adjoint: the identity functor. -/
+private abbrev cexL : cexA ⥤ cexA := 𝟭 cexA
+
+/-- The putative right adjoint: the identity functor. -/
+private abbrev cexR : cexA ⥤ cexA := 𝟭 cexA
+
+/-- Reinterpret an endomorphism of the unique object as an element of `ℤ/4` (they are
+definitionally the same). -/
+private def cex_toMul {x y : cexA} (f : x ⟶ y) : cexM₄ := f
+
+/-- The putative counit `ε : R ⋙ L ⟶ 𝟭`: the central element `1 ∈ ℤ/4`. -/
+private def cexCounit : cexR ⋙ cexL ⟶ 𝟭 cexA where
+  app _ := cexg
+  naturality := by
+    intro x y f
+    simp only [Functor.comp_map, Functor.id_map, SingleObj.comp_as_mul]
+    exact mul_comm cexg (cex_toMul f)
+
+/-- The putative unit `η : 𝟭 ⟶ L ⋙ R`: the same central element `1 ∈ ℤ/4`. -/
+private def cexUnit : 𝟭 cexA ⟶ cexL ⋙ cexR where
+  app _ := cexg
+  naturality := by
+    intro x y f
+    simp only [Functor.comp_map, Functor.id_map, SingleObj.comp_as_mul]
+    exact mul_comm cexg (cex_toMul f)
+
+/-- Claim 1 of Lemma 1 holds for `cexCounit`: every endomorphism `f` is
+`ε ∘ L g = g + 1` for a unique `g` (namely `g = f - 1`). -/
+private theorem cexClaim1 :
+    ∀ (d c : cexA) (f : cexL.obj d ⟶ c),
+      ∃! g : d ⟶ cexR.obj c, f = cexL.map g ≫ cexCounit.app c := by
+  intro d c f
+  refine ⟨cexg⁻¹ * cex_toMul f, ?_, ?_⟩
+  · show f = cexg * (cexg⁻¹ * cex_toMul f)
+    rw [← mul_assoc, mul_inv_cancel, one_mul]
+    rfl
+  · intro g hg
+    show cex_toMul g = cexg⁻¹ * cex_toMul f
+    have hg' : cex_toMul f = cexg * cex_toMul g := hg
+    rw [hg', ← mul_assoc, inv_mul_cancel, one_mul]
+
+/-- Claim 2 of Lemma 1 holds for `cexUnit`: every endomorphism `g` is `η ∘ R f = f + 1`
+for a unique `f` (namely `f = g - 1`). -/
+private theorem cexClaim2 :
+    ∀ (d c : cexA) (g : d ⟶ cexR.obj c),
+      ∃! f : cexL.obj d ⟶ c, g = cexUnit.app d ≫ cexR.map f := by
+  intro d c g
+  refine ⟨cex_toMul g * cexg⁻¹, ?_, ?_⟩
+  · show cex_toMul g = cex_toMul g * cexg⁻¹ * cexg
+    rw [mul_assoc, inv_mul_cancel, mul_one]
+  · intro f hf
+    show cex_toMul f = cex_toMul g * cexg⁻¹
+    have hf' : cex_toMul g = cex_toMul f * cexg := hf
+    rw [hf', mul_assoc, mul_inv_cancel, mul_one]
+
+/-- The triangle identity `id_{L d} = ε_{L d} ∘ L (η_d)` fails: `ε_{L d} ∘ L (η_d)` is
+the endomorphism `2 ≠ 0 = 𝟙`. -/
+private theorem cex_not_triangle :
+    cexL.map (cexUnit.app (SingleObj.star cexM₄)) ≫
+        cexCounit.app (cexL.obj (SingleObj.star cexM₄)) ≠
+      𝟙 (cexL.obj (SingleObj.star cexM₄)) := by
+  intro h
+  have h' : ((1 : ZMod 4) + 1) = (0 : ZMod 4) := congrArg Multiplicative.toAdd h
+  exact absurd h' (by decide)
+
+/-- Claims 1 and 2 of Lemma 1 hold for `cexL`, `cexR`, `cexUnit` and `cexCounit`, but the
+triangle identity `id_{L d} = ε_{L d} ∘ L (η_d)` fails for them. Hence the two claims do
+not imply the triangle identities, the `η` and `ε` satisfying the claims need not be the
+unit and counit of an adjunction `L ⊣ R`, and the two transposition maps
+`φ f = η_d ∘ R f` and `ψ g = ε_c ∘ L g` need not be mutually inverse. -/
+theorem lemma1_claims_not_triangle :
+    (∀ (d c : cexA) (f : cexL.obj d ⟶ c),
+        ∃! g : d ⟶ cexR.obj c, f = cexL.map g ≫ cexCounit.app c) ∧
+    (∀ (d c : cexA) (g : d ⟶ cexR.obj c),
+        ∃! f : cexL.obj d ⟶ c, g = cexUnit.app d ≫ cexR.map f) ∧
+    cexL.map (cexUnit.app (SingleObj.star cexM₄)) ≫
+        cexCounit.app (cexL.obj (SingleObj.star cexM₄)) ≠
+      𝟙 (cexL.obj (SingleObj.star cexM₄)) :=
+  ⟨cexClaim1, cexClaim2, cex_not_triangle⟩
+
+end Lemma1Counterexample
 
 section AdjointsPreserve
 
@@ -146,9 +595,9 @@ variable {C : Type u₁} [Category.{v₁} C] {D : Type u₂} [Category.{v₂} D]
 
 namespace Adjunction
 
-/-! ### Proposition 1: right adjoints preserve terminal objects -/
+/-! ### Proposition 4: right adjoints preserve terminal objects -/
 
-/-- **Proposition 1**: if `t` is a terminal object of `D`, then `G.obj t` is terminal in `C`.
+/-- **Proposition 4**: if `t` is a terminal object of `D`, then `G.obj t` is terminal in `C`.
 
 For every `Y : C` there is a bijection `Y ⟶ G.obj t ≃ F.obj Y ⟶ t`, and the right hand side is
 a singleton since `t` is terminal; hence so is the left hand side. -/
@@ -158,7 +607,7 @@ def isTerminal_obj (adj : F ⊣ G) {t : D} (ht : IsTerminal t) : IsTerminal (G.o
     rw [Equiv.symm_apply_apply]
     exact ht.hom_ext _ _
 
-/-! ### Proposition 2: right adjoints preserve products -/
+/-! ### Proposition 5: right adjoints preserve products -/
 
 /-- The fan over `f` obtained from a fan `s` over `fun i => G.obj (f i)` by transposing every
 leg along the adjunction. -/
@@ -167,7 +616,7 @@ def transposedFan (adj : F ⊣ G) {β : Type w} (f : β → D)
     (s : Fan fun i => G.obj (f i)) : Fan f :=
   Fan.mk (F.obj s.pt) fun i => (adj.homEquiv s.pt (f i)).symm (s.proj i)
 
-/-- **Proposition 2**: if `c` is a limit fan over `f` (i.e. `c.pt` is the product `∏ f` with
+/-- **Proposition 5**: if `c` is a limit fan over `f` (i.e. `c.pt` is the product `∏ f` with
 projections `c.proj i`), then `G.obj c.pt` is a limit of `fun i => G.obj (f i)` with
 projections `G.map (c.proj i)`, i.e. `∏ {G.obj (f i)} = G.obj (∏ f)`. -/
 def isLimit_mapFan (adj : F ⊣ G) {β : Type w} (f : β → D) (c : Fan f) (hc : IsLimit c) :
@@ -193,13 +642,13 @@ def isLimit_mapFan (adj : F ⊣ G) {β : Type w} (f : β → D) (c : Fan f) (hc 
               (Equiv.apply_symm_apply _ m).symm
           _ = adj.homEquiv s.pt c.pt (hc.lift (adj.transposedFan f s)) := by rw [key])
 
-/-- The existence part of Proposition 2: if `f` has a product, then so does
+/-- The existence part of Proposition 5: if `f` has a product, then so does
 `fun i => G.obj (f i)`. -/
 theorem hasProduct_map (adj : F ⊣ G) {β : Type w} (f : β → D) [HasProduct f] :
     HasProduct (fun i => G.obj (f i)) :=
   HasLimit.mk ⟨_, adj.isLimit_mapFan f (limit.cone (Discrete.functor f)) (limit.isLimit _)⟩
 
-/-- The product of Proposition 2 is `G` applied to the original product, as claimed in
+/-- The product of Proposition 5 is `G` applied to the original product, as claimed in
 `∏ {R c} = R (∏ c)`. -/
 noncomputable def isLimit_mapFan_pi (adj : F ⊣ G) {β : Type w} (f : β → D) [HasProduct f] :
     IsLimit (Fan.mk (G.obj (∏ᶜ f)) fun i => G.map (Pi.π f i)) :=
@@ -207,10 +656,10 @@ noncomputable def isLimit_mapFan_pi (adj : F ⊣ G) {β : Type w} (f : β → D)
 
 /-! ### The dual statements: left adjoints preserve initial objects and coproducts
 
-The post remarks after the proof of Proposition 2 that "similarly, we can prove that left
+The post remarks after the proof of Proposition 5 that "similarly, we can prove that left
 adjoints preserve initial objects and coproducts". -/
 
-/-- The dual of Proposition 1: a left adjoint preserves initial objects. -/
+/-- The dual of Proposition 4: a left adjoint preserves initial objects. -/
 def isInitial_obj (adj : F ⊣ G) {s : C} (hs : IsInitial s) : IsInitial (F.obj s) :=
   IsInitial.ofUniqueHom (fun Y => (adj.homEquiv s Y).symm (hs.to (G.obj Y))) fun Y m => by
     apply (adj.homEquiv s Y).injective
@@ -224,7 +673,7 @@ def transposedCofan (adj : F ⊣ G) {β : Type w} (f : β → C)
     (s : Cofan fun i => F.obj (f i)) : Cofan f :=
   Cofan.mk (G.obj s.pt) fun i => adj.homEquiv (f i) s.pt (s.inj i)
 
-/-- The dual of Proposition 2: if `c` is a colimit cofan over `f` (i.e. `c.pt` is the
+/-- The dual of Proposition 5: if `c` is a colimit cofan over `f` (i.e. `c.pt` is the
 coproduct `∐ f`), then `F.obj c.pt` is a colimit of `fun i => F.obj (f i)`, i.e.
 `∐ {F.obj (f i)} = F.obj (∐ f)`. -/
 def isColimit_mapCofan (adj : F ⊣ G) {β : Type w} (f : β → C) (c : Cofan f)
@@ -259,7 +708,7 @@ theorem hasCoproduct_map (adj : F ⊣ G) {β : Type w} (f : β → C) [HasCoprod
   HasColimit.mk ⟨_, adj.isColimit_mapCofan f (colimit.cocone (Discrete.functor f))
     (colimit.isColimit _)⟩
 
-/-- The coproduct of the dual of Proposition 2 is `F` applied to the original coproduct. -/
+/-- The coproduct of the dual of Proposition 5 is `F` applied to the original coproduct. -/
 noncomputable def isColimit_mapCofan_sigma (adj : F ⊣ G) {β : Type w} (f : β → C) [HasCoproduct f] :
     IsColimit (Cofan.mk (F.obj (∐ f)) fun i => F.map (Sigma.ι f i)) :=
   adj.isColimit_mapCofan f (colimit.cocone (Discrete.functor f)) (colimit.isColimit _)
@@ -270,14 +719,14 @@ end AdjointsPreserve
 
 /-! ### Corollaries in complete lattices (not in the post)
 
-Instantiating Propositions 1 and 2 in complete lattices. -/
+Instantiating Propositions 4 and 5 in complete lattices. -/
 
 section Corollaries
 
 variable {X : Type u₁} [CompleteLattice X] {Y : Type u₂} [CompleteLattice Y]
   {l : X → Y} {u : Y → X} {ι : Type u₄}
 
-/-- Proposition 2, instantiated in complete lattices: right adjoints preserve infima. -/
+/-- Proposition 5, instantiated in complete lattices: right adjoints preserve infima. -/
 theorem inf_eq_of_gc (gc : GaloisConnection l u) (f : ι → Y) :
     u (⨅ i, f i) = ⨅ i, u (f i) := by
   have h₁ : IsLimit (Fan.mk (u (⨅ i, f i)) fun i => homOfLE (gc.monotone_u (iInf_le f i))) :=
@@ -297,7 +746,7 @@ theorem sup_eq_of_gc (gc : GaloisConnection l u) (f : ι → X) :
     Preorder.isColimitISup _
   exact Preorder.iso_eq (h₁.coconePointUniqueUpToIso h₂)
 
-/-- Proposition 1, instantiated in complete lattices: a right adjoint preserves `⊤`. -/
+/-- Proposition 4, instantiated in complete lattices: a right adjoint preserves `⊤`. -/
 theorem top_eq_of_gc (gc : GaloisConnection l u) : u ⊤ = ⊤ :=
   (Preorder.iso_eq
     ((Preorder.isTerminalTop X).uniqueUpToIso
@@ -311,17 +760,17 @@ theorem bot_eq_of_gc (gc : GaloisConnection l u) : l ⊥ = ⊥ :=
 
 end Corollaries
 
-/-! ### Proposition 3 -/
+/-! ### Proposition 6 -/
 
 section Proposition3
 
 variable {X : Type u₁} [CompleteLattice X] {Y : Type u₂} [CompleteLattice Y] {u : X → Y}
 
-/-- **Proposition 3**: the left adjoint `L d = ∏ {c | d → R c} = ⨅ {c | d ≤ R c}`. -/
+/-- **Proposition 6**: the left adjoint `L d = ∏ {c | d → R c} = ⨅ {c | d ≤ R c}`. -/
 def leftAdjointOfPreservesInf (R : X → Y) (d : Y) : X :=
   sInf {c : X | d ≤ R c}
 
-/-- The unit `d ≤ u (L d)` of the adjunction of Proposition 3: since `d` is a lower bound of
+/-- The unit `d ≤ u (L d)` of the adjunction of Proposition 6: since `d` is a lower bound of
 `u '' {c | d ≤ u c}` and `u` preserves infima, `d ≤ u (⨅ {c | d ≤ u c})`. -/
 theorem le_u_leftAdjointOfPreservesInf
     (hinf : ∀ S : Set X, u (sInf S) = sInf (u '' S)) (d : Y) :
@@ -332,7 +781,7 @@ theorem le_u_leftAdjointOfPreservesInf
   obtain ⟨c, hc, rfl⟩ := ha
   exact hc
 
-/-- **Proposition 3**: if `u` is a monotone map between complete lattices preserving all
+/-- **Proposition 6**: if `u` is a monotone map between complete lattices preserving all
 products (infima), then `leftAdjointOfPreservesInf` is left adjoint to `u`. -/
 theorem galoisConnection_leftAdjointOfPreservesInf (hu : Monotone u)
     (hinf : ∀ S : Set X, u (sInf S) = sInf (u '' S)) :
@@ -344,7 +793,7 @@ theorem galoisConnection_leftAdjointOfPreservesInf (hu : Monotone u)
   · intro h
     exact sInf_le h
 
-/-- **Proposition 3**, conclusion: `leftAdjointOfPreservesInf` (as a functor between the
+/-- **Proposition 6**, conclusion: `leftAdjointOfPreservesInf` (as a functor between the
 associated categories) is left adjoint to the functor associated to `u`. -/
 def adjunction_leftAdjointOfPreservesInf (hu : Monotone u)
     (hinf : ∀ S : Set X, u (sInf S) = sInf (u '' S)) :
@@ -353,9 +802,9 @@ def adjunction_leftAdjointOfPreservesInf (hu : Monotone u)
 
 end Proposition3
 
-/-! ### Proposition 3 does not hold in general
+/-! ### Proposition 6 does not hold in general
 
-The post remarks after Proposition 3 that it "doesn't hold in general because we may choose
+The post remarks after Proposition 6 that it "doesn't hold in general because we may choose
 an arbitrary morphism `∏ {c' | Rc → Rc'} → c` that make the diagram not commute".
 
 The counterexample below shows this: it is the functor `R` from the discrete category with
@@ -371,7 +820,7 @@ object.
   in a discrete category morphisms exist only between equal objects, so the initial object
   would have to be equal to both `true` and `false`.
 
-What makes Proposition 3 work for lattices is thinness: there, the would-be left adjoint
+What makes Proposition 6 work for lattices is thinness: there, the would-be left adjoint
 `L d = ∏ {c | d ⟶ R c}` and its unit/counit diagrams commute automatically. In a general
 category the counit `L (R c) ⟶ c` is an arbitrary morphism whose uniqueness is no longer
 automatic, and indeed a left adjoint may fail to exist altogether, as in this example.
@@ -423,7 +872,7 @@ theorem not_isRightAdjoint :
     Discrete.eq_of_hom (huniq (Discrete.mk (ULift.up false))).default
   exact Bool.noConfusion (congrArg ULift.down (h1.symm.trans h2))
 
-/-- **Proposition 3 does not extend to general categories**: for any pair of universes there
+/-- **Proposition 6 does not extend to general categories**: for any pair of universes there
 is a functor between categories that preserves all products, yet has no left adjoint. -/
 theorem prop3_fails_for_categories :
     ¬ ∀ (C : Type u₁) [Category.{u₁} C] (D : Type u₂) [Category.{u₂} D] (R : C ⥤ D),
@@ -434,7 +883,7 @@ theorem prop3_fails_for_categories :
     (h (Discrete (ULift.{u₁} Bool)) (Discrete PUnit.{u₂ + 1}) R
       (fun {_} f => R_preservesProducts f)).exists_leftAdjoint
 
-/-! ### Proposition 4 -/
+/-! ### Proposition 7 -/
 
 section Proposition4
 
@@ -443,7 +892,7 @@ variable {C₁ : Type u₁} [Category.{v₁} C₁] {D₁ : Type u₂} [Category.
   {L₁ : D₁ ⥤ C₁} {R₁ : C₁ ⥤ D₁} (adj₁ : L₁ ⊣ R₁)
   {L₂ : D₂ ⥤ C₂} {R₂ : C₂ ⥤ D₂} (adj₂ : L₂ ⊣ R₂)
 
-/-- **Proposition 4** (product of adjunction pairs).
+/-- **Proposition 7** (product of adjunction pairs).
 
 If `L₁ ⊣ R₁` is an adjunction pair between the categories `C₁` and `D₁`, and
 `L₂ ⊣ R₂` is an adjunction pair between the categories `C₂` and `D₂`, then the product
@@ -473,7 +922,7 @@ def Adjunction.prod : L₁.prod L₂ ⊣ R₁.prod R₂ where
 
 end Proposition4
 
-/-! ### Proposition 5 -/
+/-! ### Proposition 8 -/
 
 section Proposition5
 
@@ -481,7 +930,7 @@ variable (I : Type u₅) [Category.{v₅} I]
   {C : Type u₁} [Category.{v₁} C] {D : Type u₂} [Category.{v₂} D]
   {L : D ⥤ C} {R : C ⥤ D} (adj : L ⊣ R)
 
-/-- **Proposition 5** (postcomposition of an adjunction pair).
+/-- **Proposition 8** (postcomposition of an adjunction pair).
 
 If `L ⊣ R` is an adjunction pair between the categories `C` and `D`, then for every
 category `I`, postcomposition with `L` and postcomposition with `R` form an adjunction
@@ -505,37 +954,49 @@ def Adjunction.postcompose :
     { app := fun F => whiskerLeft F adj.counit
       naturality := by intros; ext; simp }
 
-/-- The functors of Proposition 5 act by postcomposition, as claimed above. -/
+/-- The functors of Proposition 8 act by postcomposition, as claimed above. -/
 example (X : I ⥤ D) (F : I ⥤ C) :
     ((whiskeringRight I D C).obj L).obj X = (X ⋙ L : I ⥤ C) ∧
       ((whiskeringRight I C D).obj R).obj F = (F ⋙ R : I ⥤ D) :=
   ⟨rfl, rfl⟩
 
-/-- Proposition 5 is also available in Mathlib as `Adjunction.whiskerRight`. -/
+/-- Proposition 8 is also available in Mathlib as `Adjunction.whiskerRight`. -/
 example : (whiskeringRight I D C).obj L ⊣ (whiskeringRight I C D).obj R :=
   Adjunction.whiskerRight (C := I) adj
 
 end Proposition5
 
-/-! ## Appendix: Lemma 2 -/
+/-! ## Appendix: the equivalence proof, Corollary 1 -/
 
-section Lemma2
+section Corollary1
 
 variable {C : Type u₁} [Category.{v₁} C] {D : Type u₂} [Category.{v₂} D]
-  {F : C ⥤ D} {G : D ⥤ C}
+  {L : D ⥤ C} {R : C ⥤ D}
 
-/-- **Lemma 2** (first triangle identity): `ε_{L X} ∘ L (η_X) = 𝟙`, i.e.
-`F.map (adj.unit.app X) ≫ adj.counit.app (F.obj X) = 𝟙 (F.obj X)`. -/
-example (adj : F ⊣ G) (X : C) :
-    F.map (adj.unit.app X) ≫ adj.counit.app (F.obj X) = 𝟙 (F.obj X) :=
-  adj.left_triangle_components X
+/-- **Corollary 1**, first equation: `φ_{c,d} (f) = R f ∘ η_d`, i.e.
+`adj.homEquiv d c f = adj.unit.app d ≫ R.map f`. This is how Mathlib *defines* `homEquiv`. -/
+example (adj : L ⊣ R) {d : D} {c : C} (f : L.obj d ⟶ c) :
+    adj.homEquiv d c f = adj.unit.app d ≫ R.map f := by rfl
 
-/-- **Lemma 2** (second triangle identity): `R (ε_Y) ∘ η_{R Y} = 𝟙`, i.e.
-`adj.unit.app (G.obj Y) ≫ G.map (adj.counit.app Y) = 𝟙 (G.obj Y)`. -/
-example (adj : F ⊣ G) (Y : D) :
-    adj.unit.app (G.obj Y) ≫ G.map (adj.counit.app Y) = 𝟙 (G.obj Y) :=
-  adj.right_triangle_components Y
+/-- **Corollary 1**, second equation: `φ⁻¹_{c,d} (g) = ε_c ∘ L g`, i.e.
+`(adj.homEquiv d c).symm g = L.map g ≫ adj.counit.app c`. -/
+example (adj : L ⊣ R) {d : D} {c : C} (g : d ⟶ R.obj c) :
+    (adj.homEquiv d c).symm g = L.map g ≫ adj.counit.app c := by rfl
 
-end Lemma2
+/-- **Corollary 1** (triangle identity for the unit): `id_{L d} = ε_{L d} ∘ L (η_d)`, i.e.
+`L.map (adj.unit.app d) ≫ adj.counit.app (L.obj d) = 𝟙 (L.obj d)`. In Mathlib this is a
+field of `Adjunction`. -/
+example (adj : L ⊣ R) (d : D) :
+    L.map (adj.unit.app d) ≫ adj.counit.app (L.obj d) = 𝟙 (L.obj d) :=
+  adj.left_triangle_components d
+
+/-- Triangle identity: `id_{R c} = R (ε_c) ∘ η_{R c}`, i.e.
+`adj.unit.app (R.obj c) ≫ R.map (adj.counit.app c) = 𝟙 (R.obj c)`. In Mathlib this is a
+field of `Adjunction`. -/
+example (adj : L ⊣ R) (c : C) :
+    adj.unit.app (R.obj c) ≫ R.map (adj.counit.app c) = 𝟙 (R.obj c) :=
+  adj.right_triangle_components c
+
+end Corollary1
 
 end CategoryTheory
